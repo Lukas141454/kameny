@@ -327,7 +327,7 @@ const FIREBASE_CONFIG = {
 };
 */
 
-const VERSION = '2.2.0';
+const VERSION = '2.2.1';
 const LS_KEY = 'kameny.v1';
 const MAX_MIT = 3, MAX_ROCKS = 6;
 const DAYS = ['Po','Út','St','Čt','Pá','So','Ne'];
@@ -1168,7 +1168,7 @@ document.addEventListener('submit', e => {
   }
   if (kind === 'capture') {
     const v = $('#capT').value.trim(); if (!v) return;
-    stopDictation(); addTask(v); commit(); $('#capT').value = ''; if (SR && voiceAuto) setVoiceUI('off', 'Uloženo. Klepni na mikrofon pro další úkol.'); else $('#capT').focus(); toast('Uloženo do inboxu');
+    stopDictation(); addTask(v); commit(); $('#capT').value = ''; closeSheet(); if (document.activeElement) document.activeElement.blur(); toast('Uloženo do inboxu');
   }
   if (kind === 'newMit') {
     const v = $('#nm').value.trim(); if (!v) return;
