@@ -80,7 +80,7 @@ h2 small{font-family:var(--font);font-weight:500;color:var(--muted);font-size:.8
 
 .more{width:36px;height:40px;display:grid;place-items:center;color:var(--muted);border-radius:50%;flex:none;margin-right:-6px}
 .more:active{background:var(--line)}
-.more svg{stroke-width:2.6}
+.more svg{width:20px;height:20px;stroke-width:2}
 .lead .more{color:var(--on-pebble);opacity:.7;margin:-8px -10px 0 0}
 .lead-top{display:flex;justify-content:space-between;align-items:center}
 .secthd{display:flex;width:100%;justify-content:space-between;align-items:baseline;margin:30px 0 12px;font-family:var(--display);font-weight:600;font-size:1.2rem}
@@ -113,6 +113,9 @@ h2 small{font-family:var(--font);font-weight:500;color:var(--muted);font-size:.8
 .capture:focus-within{border-color:var(--moss)}
 
 .inbox-item{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:14px 14px 12px;margin-bottom:10px}
+.inbox-item .ihead{display:flex;align-items:flex-start;gap:6px}
+.inbox-item .ihead .t{flex:1;min-width:0;padding-top:8px}
+.inbox-item .ihead .more{margin:0 -4px 0 0}
 .inbox-item .t{font-weight:500;cursor:pointer;overflow-wrap:anywhere;padding:0 2px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .row .tt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .mini{width:40px;height:40px;display:grid;place-items:center;flex:none;border-radius:50%;color:var(--moss);background:var(--moss-soft)}
@@ -212,6 +215,16 @@ select.field{appearance:none;-webkit-appearance:none;background-image:linear-gra
 .row.lifting{background:var(--moss-soft);border-radius:16px;transition:background .3s}
 body.is-dragging{overscroll-behavior:none}
 body.is-dragging *{cursor:grabbing!important}
+
+/* Řazení šipkami */
+.sortbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 2px 12px}
+.sortbar .hint{flex:1}
+.sortctl{display:flex;gap:6px;flex:none}
+.sbtn{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.sbtn svg{width:20px;height:20px;stroke-width:2.4}
+.sbtn:active{background:var(--moss-soft);transform:scale(.94)}
+@keyframes movedFlash{from{background:var(--moss-soft)}to{background:transparent}}
+.row.moved{animation:movedFlash .9s ease-out;border-radius:14px}
 
 /* Diktování */
 .voice{display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 0 14px;text-align:center}
@@ -314,7 +327,7 @@ const FIREBASE_CONFIG = {
 };
 */
 
-const VERSION = '2.0.2';
+const VERSION = '2.2.0';
 const LS_KEY = 'kameny.v1';
 const MAX_MIT = 3, MAX_ROCKS = 6;
 const DAYS = ['Po','Út','St','Čt','Pá','So','Ne'];
@@ -331,6 +344,9 @@ const ICON = {
   folder:'<svg viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h8A1.5 1.5 0 0 1 20.5 9.7v8.8A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg>',
   back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   up:'<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  pencil:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14.5 7.5l3 3"/></svg>',
+  chevUp:'<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
+  chevDown:'<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
   more:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>'
 };
 
@@ -363,6 +379,8 @@ function normalize(s) {
     if (!Array.isArray(t.notes)) t.notes = [];
     if (t.note && !t.notes.length) t.notes = [{ id: newId(), t: t.note, c: t.c || Date.now() }];
     t.note = '';
+    // Úkol ve složce nepatří do Později: přesune se do Úkolů (opraví i úkoly přesunuté starší verzí)
+    if (t.st === 'later' && t.f && !t.del) { const n = Date.now(); t.st = 'list'; t.at = n; t.o = null; t.u = n; }
   }
   return s;
 }
@@ -424,7 +442,10 @@ function toggleRock(id) {
 }
 
 /* ---------- vykreslení ---------- */
-const moreBtn = id => `<button class="more" data-act="edit" data-id="${id}" aria-label="Upravit nebo smazat">${ICON.more}</button>`;
+let sortMode = false;
+const sortCtl = id => `<span class="sortctl"><button class="sbtn" data-act="mv" data-d="-1" data-id="${id}" aria-label="Posunout výš">${ICON.chevUp}</button><button class="sbtn" data-act="mv" data-d="1" data-id="${id}" aria-label="Posunout níž">${ICON.chevDown}</button></span>`;
+const sortBar = hint => `<div class="sortbar"><p class="hint">${sortMode ? 'Šipkami posuneš úkol o jedno místo výš nebo níž.' : hint}</p><button class="btn small ${sortMode ? '' : 'ghost'}" data-act="sortMode">${sortMode ? 'Hotovo' : 'Seřadit'}</button></div>`;
+const moreBtn = id => `<button class="more" data-act="edit" data-id="${id}" aria-label="Upravit" title="Upravit">${ICON.pencil}</button>`;
 function render() {
   document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
   const n = alive().filter(t => t.st === 'inbox').length;
@@ -468,13 +489,13 @@ function metaLine(t) {
   if (ns.length) bits.push(esc(ns[0].t.split('\n')[0].slice(0, 70)) + (ns.length > 1 ? ` <span class="ncount">+${ns.length - 1}</span>` : ''));
   return bits.length ? `<small>${bits.join(' — ')}</small>` : '';
 }
-function listRow(t) {
+function listRow(t, s) {
   const td = dayKey(), d = t.st === 'done';
   return `<div class="row ${d ? 'is-done' : ''} ${t.imp && !d ? 'imp' : ''}" data-id="${t.id}">
     <button class="chk ${d ? 'on' : ''}" data-act="done" data-id="${t.id}" aria-label="Hotovo">${ICON.check}</button>
     <div class="t" data-act="edit" data-id="${t.id}"><span class="tt">${esc(t.t)}</span>${metaLine(t)}</div>
-    ${d ? '' : `<button class="star ${t.imp ? 'on' : ''}" data-act="imp" data-id="${t.id}" aria-label="${t.imp ? 'Zrušit důležité' : 'Označit jako důležité'}" aria-pressed="${!!t.imp}">${ICON.star}</button>`}
-    ${moreBtn(t.id)}
+    ${s === true && !d ? sortCtl(t.id) : `${d ? '' : `<button class="star ${t.imp ? 'on' : ''}" data-act="imp" data-id="${t.id}" aria-label="${t.imp ? 'Zrušit důležité' : 'Označit jako důležité'}" aria-pressed="${!!t.imp}">${ICON.star}</button>`}
+    ${moreBtn(t.id)}`}
   </div>`;
 }
 
@@ -527,7 +548,7 @@ function vInbox() {
   } else {
     h += `<p class="hint ${imp.length ? '' : 'pad'}" style="${imp.length ? 'margin:-4px 2px 12px' : 'margin-top:0'}">Rozhodni o každé položce hned. Co zabere do dvou minut, udělej rovnou.</p>`;
     h += items.map(t => `<div class="inbox-item">
-      <div class="t" data-act="edit" data-id="${t.id}">${esc(t.t)}</div>
+      <div class="ihead"><div class="t" data-act="edit" data-id="${t.id}">${esc(t.t)}</div>${moreBtn(t.id)}</div>
       <div class="actions">
         <button class="act go" data-act="tolist" data-id="${t.id}">Do úkolů</button>
         <button class="act go" data-act="toFolder" data-id="${t.id}">Do složky</button>
@@ -546,7 +567,7 @@ function vFolder(fo) {
   renderingFolder = true;
   let h = `<button class="back" data-act="closeFolder">${ICON.back}Všechny úkoly</button>`;
   h += `<form class="capture" data-form="list"><input id="capList" placeholder="Nový úkol do složky" autocomplete="off" enterkeyhint="send" aria-label="Nový úkol do složky"><button class="btn small" type="submit">Přidat</button></form>`;
-  h += open.length ? `<p class="hint pad">Podržením úkol chytíš a přesuneš, kam chceš.</p><div class="list" data-reorder>${open.map(listRow).join('')}</div>`
+  h += open.length ? sortBar('Podržením úkol chytíš a přesuneš, kam chceš.') + `<div class="list" data-reorder>${open.map(t => listRow(t, sortMode)).join('')}</div>`
                    : `<div class="empty" style="margin-top:14px"><p class="big">Složka je prázdná.</p><p class="hint">Napiš první úkol k tomuto projektu.</p></div>`;
   if (doneN) h += `<p class="hint" style="margin:14px 2px 0">Hotovo ve složce: ${doneN}</p>`;
   h += `<div class="fbar"><button class="btn ghost small" data-act="renameFolder">Přejmenovat složku</button><button class="btn ghost small danger" data-act="delFolder">Smazat složku</button></div>`;
@@ -564,7 +585,6 @@ function vTasks() {
   const wait = free.filter(t => t.st === 'wait').sort(newest);
   const fl = folders();
   let h = `<form class="capture" data-form="list"><input id="capList" placeholder="Nový úkol" autocomplete="off" enterkeyhint="send" aria-label="Nový úkol"><button class="btn small" type="submit">Přidat</button></form>`;
-  h += `<p class="hint pad">Podržením úkol chytíš a přesuneš, kam chceš.</p>`;
   h += `<h2>Složky ${fl.length ? `<small>${fl.length}</small>` : ''}</h2>`;
   if (fl.length) h += `<div class="folders">` + fl.map(f => {
     const n = all.filter(t => t.f === f.id && (t.st === 'list' || t.st === 'wait')).length;
@@ -572,13 +592,13 @@ function vTasks() {
   }).join('') + `</div>`;
   h += `<button class="addline" data-act="newFolder">Nová složka</button>`;
   h += `<h2>${fl.length ? 'Ostatní úkoly' : 'Úkoly'} ${list.length ? `<small>${list.length}</small>` : ''}</h2>`;
-  h += list.length ? `<div class="list" data-reorder>${list.map(listRow).join('')}</div>`
+  h += list.length ? (list.length > 1 ? sortBar('Podržením úkol chytíš a přesuneš, kam chceš.') : '') + `<div class="list" data-reorder>${list.map(t => listRow(t, sortMode)).join('')}</div>`
                    : `<div class="empty"><p class="big">Žádné úkoly.</p><p class="hint">Přidej je sem, nebo je roztřiď z inboxu.</p></div>`;
   if (wait.length) {
     h += `<h2>Čeká na ostatní <small>${wait.length}</small></h2><div class="list" data-reorder>` + wait.map(t => `<div class="row" data-id="${t.id}">
       <button class="chk" data-act="done" data-id="${t.id}" aria-label="Hotovo">${ICON.check}</button>
       <div class="t" data-act="edit" data-id="${t.id}"><span class="tt">${esc(t.t)}</span>${metaLine(t)}</div>
-      <button class="mini" data-act="tolist" data-id="${t.id}" aria-label="Vzít zpět do úkolů" title="Vzít zpět do úkolů">${ICON.up}</button>${moreBtn(t.id)}</div>`).join('') + `</div>`;
+      ${sortMode ? sortCtl(t.id) : `<button class="mini" data-act="tolist" data-id="${t.id}" aria-label="Vzít zpět do úkolů" title="Vzít zpět do úkolů">${ICON.up}</button>${moreBtn(t.id)}`}</div>`).join('') + `</div>`;
   }
   const trashN = trashItems().length;
   if (trashN) h += `<button class="trashlink" data-act="trash">${ICON.trash}Koš (${trashN})</button>`;
@@ -591,11 +611,11 @@ function vLater() {
   if (!later.length) {
     h += `<div class="empty" style="margin-top:14px"><p class="big">Nic na později.</p><p class="hint">Sem patří věci na někdy, třeba „vymalovat garáž“. V Inboxu je sem pošleš tlačítkem Později.</p></div>`;
   } else {
-    h += `<p class="hint pad">Věci na někdy. Při týdenní revizi je projdi, jestli některá nedozrála. Šipkou nahoru ji přesuneš do Úkolů.</p>`;
+    h += sortBar('Věci na někdy. Šipkou nahoru přesuneš úkol do Úkolů.');
     h += `<div class="list" data-reorder>` + later.map(t => `<div class="row" data-id="${t.id}">
         <button class="chk" data-act="done" data-id="${t.id}" aria-label="Hotovo">${ICON.check}</button>
         <div class="t" data-act="edit" data-id="${t.id}"><span class="tt">${esc(t.t)}</span>${metaLine(t)}</div>
-        <button class="mini" data-act="tolist" data-id="${t.id}" aria-label="Do úkolů" title="Do úkolů">${ICON.up}</button>${moreBtn(t.id)}</div>`).join('') + `</div>`;
+        ${sortMode ? sortCtl(t.id) : `<button class="mini" data-act="tolist" data-id="${t.id}" aria-label="Do úkolů" title="Do úkolů">${ICON.up}</button>${moreBtn(t.id)}`}</div>`).join('') + `</div>`;
   }
   return { title: 'Později', sub: later.length ? `${later.length} ${pl(later.length,'úkol','úkoly','úkolů')} na někdy` : 'Prázdné', html: h };
 }
@@ -810,8 +830,8 @@ function drawSheet(focusSel) {
       <p>Nejnovější položky jsou nahoře. Nad nimi je panel <b>Důležité</b> s úkoly označenými hvězdičkou. Cíl je prázdný inbox. Číslo u záložky ukazuje, kolik položek čeká na roztřídění.</p>
 
       <h4><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.5M4 12h.5M4 18h.5"/></svg>Úkoly: seznam všeho k udělání</h4>
-      <p>Tady leží všechno roztříděné. Je to zásobárna, ze které si vybíráš. Nemusíš ji mít celou pod kontrolou, jen víš, kam sáhnout. Podržením úkol přesuneš, kam chceš. <b>Hvězdičkou</b> označíš úkol jako důležitý: posune se úplně nahoru a uvidíš ho i nahoře v Inboxu.</p>
-      <p><b>Složky</b> jsou na projekty. Tlačítkem <b>Nová složka</b> založíš složku, otevřeš ji a píšeš do ní úkoly k danému projektu. Z inboxu pošleš položku rovnou do složky tlačítkem <b>Do složky</b>, u hotového úkolu změníš složku v úpravě (⋯). Úkoly ze složek můžeš dál dávat jako velké kameny.</p>
+      <p>Tady leží všechno roztříděné. Je to zásobárna, ze které si vybíráš. Nemusíš ji mít celou pod kontrolou, jen víš, kam sáhnout. Podržením úkol přesuneš, kam chceš. Nebo klepni na <b>Seřadit</b> a posouvej úkoly šipkami o jedno místo. <b>Hvězdičkou</b> označíš úkol jako důležitý: posune se úplně nahoru a uvidíš ho i nahoře v Inboxu.</p>
+      <p><b>Složky</b> jsou na projekty. Tlačítkem <b>Nová složka</b> založíš složku, otevřeš ji a píšeš do ní úkoly k danému projektu. Z inboxu pošleš položku rovnou do složky tlačítkem <b>Do složky</b>, u hotového úkolu změníš složku v úpravě (tužka ✎). Úkoly ze složek můžeš dál dávat jako velké kameny.</p>
       <p>Věci na někdy, třeba „vymalovat garáž“, mají vlastní záložku <b>Později</b>. V Úkolech tě nerozptylují a při týdenní revizi je projdeš, jestli některá nedozrála. Šipkou nahoru ji vrátíš do úkolů.</p>
 
       <h4>${ICON.rock}Týden: velké kameny</h4>
@@ -833,7 +853,7 @@ function drawSheet(focusSel) {
 
       <h4>Drobnosti</h4>
       <ul>
-        <li>Tlačítkem <b>⋯</b> u úkolu (nebo klepnutím na jeho název) ho upravíš, přesuneš jinam nebo smažeš.</li>
+        <li>Tužkou ✎ u úkolu nebo položky v Inboxu (nebo klepnutím na její text) ji upravíš, přesuneš jinam nebo smažeš.</li>
         <li><b>Pořadí</b>: nové úkoly jsou nahoře. Když úkol v Úkolech <b>podržíš</b>, zvedne se a můžeš ho přetáhnout, kam chceš.</li>
         <li><b>Poznámky</b>: v úpravě úkolu můžeš přidávat poznámky. Nejnovější je vždy nahoře a vidíš u ní datum a čas.</li>
         <li>Když něco omylem odškrtneš nebo smažeš, dole vyskočí tlačítko <b>Vrátit</b>.</li>
@@ -934,18 +954,33 @@ function afterDone(id) {
 
 /* ---------- akce ---------- */
 const ACT = {
-  go(id, b) { if (b.dataset.v === 'tasks') setFolder(null); view = b.dataset.v; localStorage.setItem('kameny.view', view); render(); scrollTo(0, 0); },
+  go(id, b) { sortMode = false; if (b.dataset.v === 'tasks') setFolder(null); view = b.dataset.v; localStorage.setItem('kameny.view', view); render(); scrollTo(0, 0); },
   done(id) { const now = toggleDone(id); commit(); if (now) afterDone(id); },
   now(id) { toggleDone(id); commit(); toast('Hotovo za dvě minuty. Tak se to dělá.', () => { toggleDone(id); commit(); }); },
   tolist(id) { upd(id, { st: 'list', who: '' }); commit(); },
   toFolder(id) { openSheet('pickFolder', id); },
+  sortMode() { sortMode = !sortMode; render(); },
+  mv(id, b) {
+    const row = document.querySelector(`.list[data-reorder] > .row[data-id="${id}"]`); if (!row) return;
+    const rows = [...row.parentElement.children], i = rows.indexOf(row), d = +b.dataset.d, tgt = rows[i + d], t = S.tasks[id];
+    if (!tgt || !t) { toast(d < 0 ? 'Už je úplně nahoře' : 'Už je úplně dole'); return; }
+    const tt = S.tasks[tgt.dataset.id];
+    if (!!tt.imp !== !!t.imp) { toast('Důležité úkoly (s hvězdičkou) zůstávají nahoře'); return; }
+    const kT = sortKey(tt), bRow = rows[i + 2 * d], bT = bRow && S.tasks[bRow.dataset.id];
+    const beyond = bT && !!bT.imp === !!t.imp ? bT : null; // soused z jiné skupiny (důležité) se nepočítá
+    let key = beyond ? (kT + sortKey(beyond)) / 2 : kT - d;
+    if (key === kT) key = kT - d * 0.001;
+    upd(id, { o: key }); commit();
+    const nr = document.querySelector(`.list[data-reorder] > .row[data-id="${id}"]`);
+    if (nr) { nr.classList.add('moved'); nr.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  },
   moveToFolder(fid) {
     const tid = sheetArg, t = S.tasks[tid], f = S.folders[fid]; if (!t || !f) return;
     upd(tid, { f: fid, st: (t.st === 'inbox' || t.st === 'later') ? 'list' : t.st, at: Date.now(), o: null });
     closeSheet(); commit(); toast('Přesunuto do složky ' + f.name);
   },
-  openFolder(id) { setFolder(id); render(); scrollTo(0, 0); },
-  closeFolder() { setFolder(null); render(); scrollTo(0, 0); },
+  openFolder(id) { sortMode = false; setFolder(id); render(); scrollTo(0, 0); },
+  closeFolder() { sortMode = false; setFolder(null); render(); scrollTo(0, 0); },
   newFolder() { openSheet('folder', null); },
   renameFolder() { openSheet('folder', folderOpen); },
   delFolder() {
@@ -1010,8 +1045,8 @@ const ACT = {
     const patch = { t: title, who: st === 'wait' ? $('#eW').value.trim() : '' };
     const ef = $('#eF'); if (ef) { const nf = ef.value || null; if (nf !== (t.f || null)) { patch.f = nf; patch.at = Date.now(); patch.o = null; } }
     // Přesun do složky = úkol se má řešit, takže opouští Později (i Inbox)
-    const toFolder = patch.f && patch.f !== (t.f || null);
-    const st2 = toFolder && (st === 'later' || st === 'inbox') ? 'list' : st;
+    const finalF = 'f' in patch ? patch.f : (t.f || null);
+    const st2 = finalF && (st === 'later' || st === 'inbox') ? 'list' : st;
     if (t.st !== 'done') patch.st = st2; else patch.prev = st2;
     const wantRock = document.querySelector('[data-act="eRock"]').classList.contains('on');
     patch.imp = document.querySelector('[data-act="eImp"]').classList.contains('on');
@@ -1054,7 +1089,7 @@ document.addEventListener('pointerdown', e => {
   suppressClick = false;
   if (e.button !== 0) return;
   const row = e.target.closest('.list[data-reorder] > .row');
-  if (!row || e.target.closest('.chk, .star, .more, .btn')) return;
+  if (!row || e.target.closest('.chk, .star, .more, .btn, .sbtn, .mini')) return;
   const sx = e.clientX, sy = e.clientY, pid = e.pointerId;
   clearTimeout(holdT);
   row.classList.add('lifting');
