@@ -330,7 +330,7 @@ const FIREBASE_CONFIG = {
 };
 */
 
-const VERSION = '2.2.2';
+const VERSION = '2.3.0';
 const LS_KEY = 'kameny.v1';
 const MAX_MIT = 3, MAX_ROCKS = 6;
 const DAYS = ['Po','Út','St','Čt','Pá','So','Ne'];
@@ -392,6 +392,7 @@ let S = normalize(load());
 // Při každém spuštění se appka otevře v Inboxu
 let view = 'inbox';
 let folderOpen = null;
+let foldersOpen = false; // sekce Složky: po spuštění i po přepnutí záložky vždy zatažená
 let renderingFolder = false;
 const folders = () => Object.values(S.folders || {}).filter(f => !f.del).sort((a, b) => b.c - a.c);
 const folderOf = t => t.f && S.folders[t.f] && !S.folders[t.f].del ? S.folders[t.f] : null;
@@ -588,12 +589,15 @@ function vTasks() {
   const wait = free.filter(t => t.st === 'wait').sort(newest);
   const fl = folders();
   let h = `<form class="capture" data-form="list"><input id="capList" placeholder="Nový úkol" autocomplete="off" enterkeyhint="send" aria-label="Nový úkol"><button class="btn small" type="submit">Přidat</button></form>`;
-  h += `<h2>Složky ${fl.length ? `<small>${fl.length}</small>` : ''}</h2>`;
-  if (fl.length) h += `<div class="folders">` + fl.map(f => {
+  if (fl.length) {
+    const tot = all.filter(t => folderOf(t) && (t.st === 'list' || t.st === 'wait')).length;
+    h += `<button class="secthd ${foldersOpen ? 'open' : ''}" data-act="toggleFolders" aria-expanded="${foldersOpen}">Složky <small>${fl.length} ${pl(fl.length,'složka','složky','složek')}${tot ? ', ' + tot + ' ' + pl(tot,'úkol','úkoly','úkolů') : ''} <span class="chev">▾</span></small></button>`;
+  } else h += `<h2>Složky</h2>`;
+  if (fl.length && foldersOpen) h += `<div class="folders">` + fl.map(f => {
     const n = all.filter(t => t.f === f.id && (t.st === 'list' || t.st === 'wait')).length;
     return `<button class="folder" data-act="openFolder" data-id="${f.id}"><span class="fi">${ICON.folder}</span><span class="fn">${esc(f.name)}<small>${n ? n + ' ' + pl(n,'úkol','úkoly','úkolů') : 'Bez úkolů'}</small></span><span class="chev">›</span></button>`;
   }).join('') + `</div>`;
-  h += `<button class="addline" data-act="newFolder">Nová složka</button>`;
+  if (!fl.length || foldersOpen) h += `<button class="addline" data-act="newFolder">Nová složka</button>`;
   h += `<h2>${fl.length ? 'Ostatní úkoly' : 'Úkoly'} ${list.length ? `<small>${list.length}</small>` : ''}</h2>`;
   h += list.length ? (list.length > 1 ? sortBar('Podržením úkol chytíš a přesuneš, kam chceš.') : '') + `<div class="list" data-reorder>${list.map(t => listRow(t, sortMode)).join('')}</div>`
                    : `<div class="empty"><p class="big">Žádné úkoly.</p><p class="hint">Přidej je sem, nebo je roztřiď z inboxu.</p></div>`;
@@ -957,7 +961,7 @@ function afterDone(id) {
 
 /* ---------- akce ---------- */
 const ACT = {
-  go(id, b) { sortMode = false; if (b.dataset.v === 'tasks') setFolder(null); view = b.dataset.v; localStorage.setItem('kameny.view', view); render(); scrollTo(0, 0); },
+  go(id, b) { sortMode = false; foldersOpen = false; if (b.dataset.v === 'tasks') setFolder(null); view = b.dataset.v; localStorage.setItem('kameny.view', view); render(); scrollTo(0, 0); },
   done(id) { const now = toggleDone(id); commit(); if (now) afterDone(id); },
   now(id) { toggleDone(id); commit(); toast('Hotovo za dvě minuty. Tak se to dělá.', () => { toggleDone(id); commit(); }); },
   tolist(id) { upd(id, { st: 'list', who: '' }); commit(); },
@@ -983,6 +987,7 @@ const ACT = {
     closeSheet(); commit(); toast('Přesunuto do složky ' + f.name);
   },
   openFolder(id) { sortMode = false; setFolder(id); render(); scrollTo(0, 0); },
+  toggleFolders() { foldersOpen = !foldersOpen; render(); },
   closeFolder() { sortMode = false; setFolder(null); render(); scrollTo(0, 0); },
   newFolder() { openSheet('folder', null); },
   renameFolder() { openSheet('folder', folderOpen); },
