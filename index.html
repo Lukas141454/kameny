@@ -126,6 +126,9 @@ textarea.grow{min-height:0;resize:none;overflow:hidden;line-height:1.4}
 .act{padding:7px 12px;border-radius:999px;background:var(--bg);font-size:.86rem;font-weight:600}
 .act.go{background:var(--moss-soft);color:var(--moss)}
 .act.danger{color:var(--danger)}
+.act.now{display:inline-flex;align-items:center;gap:6px;background:var(--ochre);color:#fff;padding:8px 16px 8px 12px;font-size:.92rem;box-shadow:0 2px 8px color-mix(in srgb,var(--ochre) 35%,transparent)}
+.act.now svg{width:17px;height:17px;stroke-width:3}
+.act.now:active{transform:scale(.96)}
 
 .empty{padding:26px 22px;border-radius:30px 40px 34px 44px / 38px 30px 44px 34px;background:var(--surface);border:1px solid var(--line)}
 .empty .big{font-family:var(--display);font-weight:600;font-size:1.3rem;margin-bottom:4px}
@@ -327,7 +330,7 @@ const FIREBASE_CONFIG = {
 };
 */
 
-const VERSION = '2.2.1';
+const VERSION = '2.2.2';
 const LS_KEY = 'kameny.v1';
 const MAX_MIT = 3, MAX_ROCKS = 6;
 const DAYS = ['Po','Út','St','Čt','Pá','So','Ne'];
@@ -550,9 +553,9 @@ function vInbox() {
     h += items.map(t => `<div class="inbox-item">
       <div class="ihead"><div class="t" data-act="edit" data-id="${t.id}">${esc(t.t)}</div>${moreBtn(t.id)}</div>
       <div class="actions">
+        <button class="act now" data-act="now" data-id="${t.id}">${ICON.check}Hotovo hned</button>
         <button class="act go" data-act="tolist" data-id="${t.id}">Do úkolů</button>
         <button class="act go" data-act="toFolder" data-id="${t.id}">Do složky</button>
-        <button class="act" data-act="now" data-id="${t.id}">Hotovo hned</button>
         <button class="act" data-act="later" data-id="${t.id}">Později</button>
         <button class="act danger" data-act="del" data-id="${t.id}">Smazat</button>
       </div></div>`).join('');
