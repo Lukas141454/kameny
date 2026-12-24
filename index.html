@@ -201,6 +201,12 @@ label.lab{display:block;font-size:.85rem;color:var(--muted);margin:4px 2px 6px}
 .ftag{color:var(--muted)}
 select.field{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 20px) 55%,calc(100% - 14px) 55%;background-size:6px 6px;background-repeat:no-repeat;padding-right:40px}
 
+/* Upozornění na zálohu */
+.bkbar{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:12px 12px 12px 16px;border-radius:18px;background:var(--ochre-soft);color:var(--ink)}
+.bkbar svg{color:var(--ochre);flex:none}
+.bkbar p{flex:1;min-width:0;font-weight:600;font-size:.93rem;line-height:1.3}
+.bkbar .btn{background:var(--ochre);color:#fff}
+
 /* Poznámky */
 .notes-add{margin-bottom:8px}
 .nlist{margin:0 0 14px}
@@ -330,7 +336,8 @@ const FIREBASE_CONFIG = {
 };
 */
 
-const VERSION = '2.3.0';
+const VERSION = '2.4.0';
+const BACKUP_DAYS = 3;
 const LS_KEY = 'kameny.v1';
 const MAX_MIT = 3, MAX_ROCKS = 6;
 const DAYS = ['Po','Út','St','Čt','Pá','So','Ne'];
@@ -450,6 +457,15 @@ let sortMode = false;
 const sortCtl = id => `<span class="sortctl"><button class="sbtn" data-act="mv" data-d="-1" data-id="${id}" aria-label="Posunout výš">${ICON.chevUp}</button><button class="sbtn" data-act="mv" data-d="1" data-id="${id}" aria-label="Posunout níž">${ICON.chevDown}</button></span>`;
 const sortBar = hint => `<div class="sortbar"><p class="hint">${sortMode ? 'Šipkami posuneš úkol o jedno místo výš nebo níž.' : hint}</p><button class="btn small ${sortMode ? '' : 'ghost'}" data-act="sortMode">${sortMode ? 'Hotovo' : 'Seřadit'}</button></div>`;
 const moreBtn = id => `<button class="more" data-act="edit" data-id="${id}" aria-label="Upravit" title="Upravit">${ICON.pencil}</button>`;
+function lastBackup() { try { return +localStorage.getItem('kameny.lastBackup') || 0; } catch (e) { return 0; } }
+function backupBar() {
+  if (!alive().length) return '';
+  const lb = lastBackup();
+  const days = lb ? Math.floor((Date.now() - lb) / DAY) : null;
+  if (lb && days < BACKUP_DAYS) return '';
+  const txt = lb ? `Poslední záloha před ${days} ${pl(days, 'dnem', 'dny', 'dny')}` : 'Zatím nemáš žádnou zálohu';
+  return `<div class="bkbar" role="status"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><p>${txt}</p><button class="btn small" data-act="export">Zálohovat</button></div>`;
+}
 function render() {
   document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
   const n = alive().filter(t => t.st === 'inbox').length;
@@ -460,7 +476,7 @@ function render() {
   const nl = alive().filter(t => t.st === 'later').length;
   const lb = $('#laterBadge'); lb.textContent = nl > 99 ? '99+' : nl; lb.hidden = !nl;
   const V = ({ inbox: vInbox, tasks: vTasks, later: vLater, week: vWeek }[view] || vTasks)();
-  $('#title').textContent = V.title; $('#sub').textContent = V.sub; $('#view').innerHTML = V.html;
+  $('#title').textContent = V.title; $('#sub').textContent = V.sub; $('#view').innerHTML = backupBar() + V.html;
 }
 
 function pebbleRow(t, withRemove = true) {
@@ -865,6 +881,7 @@ function drawSheet(focusSel) {
         <li><b>Poznámky</b>: v úpravě úkolu můžeš přidávat poznámky. Nejnovější je vždy nahoře a vidíš u ní datum a čas.</li>
         <li>Když něco omylem odškrtneš nebo smažeš, dole vyskočí tlačítko <b>Vrátit</b>.</li>
         <li><b>Diktování</b>: v okně + klepni na mikrofon a mluv. Přepínačem <b>CZ / EN</b> zvolíš jazyk, appka si ho pamatuje. Běžná anglická slova zvládne i čeština, celé anglické věty diktuj s EN. Text zkontroluj a ulož. V Nastavení můžeš zapnout, aby appka po klepnutí na + poslouchala sama. Diktování potřebuje internet.</li>
+        <li><b>Záloha</b>: když od poslední zálohy uplynou 3 dny, nahoře se objeví lišta s tlačítkem <b>Zálohovat</b>. Zálohu pošli mimo telefon (Google Disk, e-mail). Nahraješ ji v Nastavení → Nahrát zálohu.</li>
         <li>Smazané úkoly jdou do <b>Koše</b> (dole v Úkolech) a zůstanou tam 30 dní. Odtud je obnovíš.</li>
         <li>Tečka u ikony nastavení: zelená synchronizováno, oranžová odesílá se nebo offline, červená chyba.</li>
       </ul>
@@ -878,8 +895,8 @@ function drawSheet(focusSel) {
     if (fb && user) h += `<button class="btn ghost" data-act="syncNow">Synchronizovat</button><button class="btn ghost" data-act="signOut">Odhlásit</button>`;
     h += `</div></div>
       ${SR ? `<div class="setsec"><button class="switch ${voiceAuto ? 'on' : ''}" data-act="voiceAuto" role="switch" aria-checked="${voiceAuto}"><span><b>Po klepnutí na + rovnou poslouchat</b><br><span class="hint">Nemusíš mačkat mikrofon, stačí začít mluvit.</span></span><span class="tr"></span></button></div>` : ''}
-      <div class="setsec"><p><b>Záloha</b><br><span class="hint">Stáhni si úkoly jako soubor, nebo je nahraj zpět. Nahrání se sloučí s tím, co už máš.</span></p>
-      <div class="btns"><button class="btn ghost" data-act="export">Stáhnout zálohu</button><button class="btn ghost" data-act="import">Nahrát zálohu</button></div></div>
+      <div class="setsec"><p><b>Záloha</b><br><span class="hint">Zálohovat otevře nabídku sdílení, takže zálohu pošleš rovnou na Google Disk, do e-mailu nebo na WhatsApp. Nahrání zálohy se sloučí s tím, co už máš.<br>${lastBackup() ? 'Poslední záloha: ' + fmtStamp(lastBackup()) : 'Zatím žádná záloha.'}</span></p>
+      <div class="btns"><button class="btn ghost" data-act="export">Zálohovat</button><button class="btn ghost" data-act="import">Nahrát zálohu</button></div></div>
       <div class="setsec"><p class="hint">Kameny ${VERSION}. Podle knihy Zen a hotovo od Lea Babauty.</p>
       <div class="btns"><button class="btn ghost" data-act="reload">Načíst novou verzi</button></div></div>`;
   }
@@ -1077,10 +1094,26 @@ const ACT = {
   signIn() { signIn(); },
   signOut() { fb.auth.signOut(); closeSheet(); toast('Odhlášeno. Úkoly zůstávají v tomto zařízení.'); },
   syncNow() { push(); },
-  export() {
-    const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'kameny-zaloha-' + dayKey() + '.json';
+  async export() {
+    const name = 'kameny-zaloha-' + dayKey() + '.json';
+    const json = JSON.stringify(S, null, 2);
+    const done = msg => { try { localStorage.setItem('kameny.lastBackup', String(Date.now())); } catch (e) {} render(); if (sheetKind === 'settings') drawSheet(); toast(msg); };
+    // Nabídka sdílení (Google Disk, e-mail, WhatsApp…), když ji prohlížeč umí
+    try {
+      const file = new File([json], name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Záloha Kameny', text: 'Záloha úkolů z Kamenů, ' + dayKey() });
+        done('Záloha odeslána');
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return; // nabídku jsi zavřel, nic se neuložilo
+    }
+    // Jinak se soubor stáhne do telefonu / počítače
+    const blob = new Blob([json], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    done('Záloha stažena do Stažených souborů');
   },
   import() { $('#importFile').click(); },
   async reload() {
